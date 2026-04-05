@@ -1,0 +1,158 @@
+{% extends 'base.html' %}
+{% block title %}Analytics Dashboard{% endblock %}
+
+{% block content %}
+
+<!-- Month Picker -->
+<div class="filters-bar">
+  <form method="GET" action="/dashboard" class="filter-form">
+    <div class="filter-group">
+      <label>Select Month</label>
+      <input type="month" name="month" value="{{ month_filter }}" onchange="this.form.submit()">
+    </div>
+    <a href="{{ url_for('index', month=month_filter) }}" class="btn btn-outline">📋 Back to Tracker</a>
+  </form>
+  <h2 class="page-subtitle">{{ month_name }} Analytics</h2>
+</div>
+
+<!-- Budget Alert -->
+{% if budget > 0 and total_spent >= budget * 0.9 %}
+<div class="alert alert-danger">
+  {% if total_spent >= budget %}
+    ⚠️ Budget exceeded! Spent ₹{{ "{:,.0f}".format(total_spent) }} of ₹{{ "{:,.0f}".format(budget) }} budget.
+  {% else %}
+    ⚠️ Approaching budget! ₹{{ "{:,.0f}".format(budget - total_spent) }} remaining.
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Stats Grid -->
+<div class="stats-grid stats-6">
+  <div class="stat-card">
+    <span class="stat-label">Total Spent</span>
+    <span class="stat-value danger">₹{{ "{:,.0f}".format(total_spent) }}</span>
+    <span class="stat-sub">{{ num_txn }} transactions</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Budget</span>
+    <span class="stat-value">{% if budget > 0 %}₹{{ "{:,.0f}".format(budget) }}{% else %}—{% endif %}</span>
+    <span class="stat-sub">
+      {% if budget > 0 %}
+        {% if total_spent <= budget %}₹{{ "{:,.0f}".format(budget - total_spent) }} left
+        {% else %}₹{{ "{:,.0f}".format(total_spent - budget) }} over{% endif %}
+      {% else %}Not set{% endif %}
+    </span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Avg / Day</span>
+    <span class="stat-value good">₹{{ "{:,.0f}".format(mean_daily) }}</span>
+    <span class="stat-sub">Mean daily spend</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Median Txn</span>
+    <span class="stat-value">₹{{ "{:,.0f}".format(median_spend) }}</span>
+    <span class="stat-sub">50th percentile</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Highest Spend</span>
+    <span class="stat-value warn">₹{{ "{:,.0f}".format(max_spend) }}</span>
+    <span class="stat-sub">on {{ max_day }}</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Top Category</span>
+    <span class="stat-value" style="font-size:1rem;padding-top:6px">{{ top_category }}</span>
+    <span class="stat-sub">₹{{ "{:,.0f}".format(top_cat_amt) }}</span>
+  </div>
+</div>
+
+<!-- Charts Row 1 -->
+<div class="chart-grid">
+  <div class="card">
+    <h2 class="card-title">Category Breakdown</h2>
+    <img src="{{ url_for('static', filename=pie_chart) }}" class="chart-img" alt="Pie Chart">
+  </div>
+  <div class="card">
+    <h2 class="card-title">6-Month Spending Trend</h2>
+    <img src="{{ url_for('static', filename=trend_chart) }}" class="chart-img" alt="Trend Chart">
+  </div>
+</div>
+
+<!-- Charts Row 2 -->
+<div class="chart-grid chart-grid-1">
+  <div class="card">
+    <h2 class="card-title">Daily Spending Pattern</h2>
+    <img src="{{ url_for('static', filename=line_chart) }}" class="chart-img" alt="Line Chart">
+  </div>
+</div>
+
+<!-- Budget vs Actual -->
+{% if budget > 0 %}
+<div class="card" style="margin-top:1.5rem">
+  <h2 class="card-title">Budget vs Actual</h2>
+  <div class="bva-wrap">
+    <div class="bva-bar-row">
+      <span class="bva-label">Budget</span>
+      <div class="bva-track">
+        <div class="bva-fill bva-budget" style="width:100%">₹{{ "{:,.0f}".format(budget) }}</div>
+      </div>
+    </div>
+    <div class="bva-bar-row">
+      {% set pct = [((total_spent / budget) * 100)|int, 100]|min %}
+      <span class="bva-label">Spent</span>
+      <div class="bva-track">
+        <div class="bva-fill bva-spent {% if total_spent > budget %}bva-over{% endif %}"
+             style="width:{{ pct }}%">₹{{ "{:,.0f}".format(total_spent) }}</div>
+      </div>
+    </div>
+  </div>
+  <div class="bva-summary">
+    {% if total_spent <= budget %}
+      ✅ You are within budget. <strong>₹{{ "{:,.0f}".format(budget - total_spent) }}</strong> remaining.
+    {% else %}
+      ❌ Over budget by <strong>₹{{ "{:,.0f}".format(total_spent - budget) }}</strong>.
+    {% endif %}
+  </div>
+</div>
+{% endif %}
+
+<!-- Category Table -->
+{% if cat_data %}
+<div class="card" style="margin-top:1.5rem">
+  <h2 class="card-title">Category Summary</h2>
+  <table class="data-table">
+    <thead>
+      <tr><th>Category</th><th>Amount Spent</th><th>% of Total</th><th>Share</th></tr>
+    </thead>
+    <tbody>
+      {% for cat, amt in cat_data|dictsort(by='value', reverse=true) %}
+      <tr>
+        <td><span class="cat-dot-inline" data-cat="{{ cat }}"></span> {{ cat }}</td>
+        <td>₹{{ "{:,.0f}".format(amt) }}</td>
+        <td>{{ "{:.1f}".format((amt / total_spent * 100) if total_spent > 0 else 0) }}%</td>
+        <td>
+          <div class="table-bar">
+            <div class="table-fill" data-cat="{{ cat }}"
+                 style="width:{{ "{:.0f}".format((amt / total_spent * 100) if total_spent > 0 else 0) }}%"></div>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+<script>
+const CAT_COLORS = {
+  'Food':'#c94f2c','Transport':'#1f5fa6','Bills':'#b86e10','Shopping':'#6543b5',
+  'Health':'#2d7d4e','Entertainment':'#a0364a','Travel':'#3a7f9f',
+  'Education':'#5f7a30','Other':'#7a6550'
+};
+document.querySelectorAll('.cat-dot-inline').forEach(el => {
+  el.style.background = CAT_COLORS[el.dataset.cat] || '#888';
+});
+document.querySelectorAll('.table-fill').forEach(el => {
+  el.style.background = CAT_COLORS[el.dataset.cat] || '#888';
+});
+</script>
+{% endblock %}

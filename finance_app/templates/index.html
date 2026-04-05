@@ -1,0 +1,166 @@
+{% extends 'base.html' %}
+{% block title %}Expense Tracker{% endblock %}
+
+{% block content %}
+
+<!-- Filters Bar -->
+<div class="filters-bar">
+  <form method="GET" action="{{ url_for('index') }}" class="filter-form">
+    <div class="filter-group">
+      <label>Month</label>
+      <input type="month" name="month" value="{{ month_filter }}" onchange="this.form.submit()">
+    </div>
+    
+    <div class="filter-group">
+      <label>Category</label>
+      <select name="category" onchange="this.form.submit()">
+        <option value="All" {% if cat_filter == 'All' %}selected{% endif %}>All Categories</option>
+        {% for cat in categories %}
+          <option value="{{ cat }}" {% if cat_filter == cat %}selected{% endif %}>{{ cat }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <a href="{{ url_for('dashboard', month=month_filter) }}" class="btn btn-outline">📊 View Dashboard</a>
+  </form>
+</div>
+
+<!-- Budget Alert -->
+{% if budget_amount > 0 and total_spent >= budget_amount * 0.9 %}
+<div class="alert alert-danger">
+  {% if total_spent >= budget_amount %}
+    ⚠️ Budget exceeded! You've spent ₹{{ "{:,.0f}".format(total_spent) }} of your ₹{{ "{:,.0f}".format(budget_amount) }} budget.
+  {% else %}
+    ⚠️ Approaching budget limit! Only ₹{{ "{:,.0f}".format(remaining) }} remaining.
+  {% endif %}
+</div>
+{% endif %}
+
+<!-- Stats Row -->
+<div class="stats-grid">
+  <div class="stat-card">
+    <span class="stat-label">Total Spent</span>
+    <span class="stat-value danger">₹{{ "{:,.0f}".format(total_spent) }}</span>
+    <span class="stat-sub">{{ expenses|length }} transactions</span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Monthly Budget</span>
+    <span class="stat-value">{% if budget_amount > 0 %}₹{{ "{:,.0f}".format(budget_amount) }}{% else %}Not Set{% endif %}</span>
+    <span class="stat-sub">
+      {% if budget_amount > 0 %}
+        {% if remaining >= 0 %}₹{{ "{:,.0f}".format(remaining) }} remaining{% else %}₹{{ "{:,.0f}".format(-remaining) }} over budget{% endif %}
+      {% else %}Set a budget below{% endif %}
+    </span>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Budget Used</span>
+    <span class="stat-value {% if budget_pct >= 100 %}danger{% elif budget_pct >= 80 %}warn{% else %}good{% endif %}">
+      {{ budget_pct }}%
+    </span>
+    <div class="mini-bar">
+      <div class="mini-fill {% if budget_pct >= 100 %}danger{% elif budget_pct >= 80 %}warn{% endif %}"
+           style="width: {{ [budget_pct, 100]|min }}%"></div>
+    </div>
+  </div>
+  <div class="stat-card">
+    <span class="stat-label">Month</span>
+    <span class="stat-value" style="font-size:1.1rem;padding-top:4px">
+      {{ month_filter | replace('-', ' ') }}
+    </span>
+    <span class="stat-sub">Current view</span>
+  </div>
+</div>
+
+<!-- Main Grid -->
+<div class="main-grid">
+
+  <!-- Add Expense Form -->
+  <div class="card">
+    <h2 class="card-title">Add Expense</h2>
+    <form method="POST" action="/add">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Description</label>
+          <input type="text" name="description" placeholder="e.g. Dinner at Cafe" required>
+        </div>
+        <div class="form-group">
+          <label>Amount (₹)</label>
+          <input type="number" name="amount" placeholder="0.00" min="0.01" step="0.01" required>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Category</label>
+          <select name="category" required>
+            {% for cat in categories %}
+              <option value="{{ cat }}">{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Date</label>
+          <input type="date" name="date" value="{{ today }}" required>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-primary full-width">+ Add Expense</button>
+    </form>
+
+    <!-- Budget Setting -->
+    <div class="divider"></div>
+    <h2 class="card-title">Set Monthly Budget</h2>
+    <form method="POST" action="/set-budget" class="budget-form">
+      <input type="hidden" name="month" value="{{ month_filter }}">
+      <input type="number" name="amount" placeholder="Enter budget amount (₹)"
+             value="{% if budget_amount > 0 %}{{ budget_amount|int }}{% endif %}" min="1" required>
+      <button type="submit" class="btn btn-primary">Save Budget</button>
+    </form>
+  </div>
+
+  <!-- Expense List -->
+  <div class="card">
+    <h2 class="card-title">Transactions
+      <span class="badge">{{ expenses|length }}</span>
+    </h2>
+    {% if expenses %}
+      <div class="expense-list">
+        {% for e in expenses %}
+        <div class="expense-item">
+          <span class="cat-dot" data-cat="{{ e.category }}"></span>
+          <div class="exp-info">
+            <span class="exp-desc">{{ e.description }}</span>
+            <span class="exp-meta">{{ e.category }} &nbsp;·&nbsp; {{ e.date.strftime('%d %b %Y') }}</span>
+          </div>
+          <span class="exp-amount">₹{{ "{:,.0f}".format(e.amount) }}</span>
+          <div class="exp-actions">
+            <a href="{{ url_for('edit', id=e.id) }}" class="btn btn-sm btn-edit">Edit</a>
+            <form method="POST" action="{{ url_for('delete', id=e.id) }}" style="display:inline"
+                  onsubmit="return confirm('Delete this expense?')">
+              <button type="submit" class="btn btn-sm btn-del">Del</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <p>No expenses found for this period.</p>
+        <p>Add your first expense using the form.</p>
+      </div>
+    {% endif %}
+  </div>
+
+</div>
+
+<script>
+const CAT_COLORS = {
+  'Food':'#c94f2c','Transport':'#1f5fa6','Bills':'#b86e10','Shopping':'#6543b5',
+  'Health':'#2d7d4e','Entertainment':'#a0364a','Travel':'#3a7f9f',
+  'Education':'#5f7a30','Other':'#7a6550'
+};
+document.querySelectorAll('.cat-dot').forEach(el => {
+  el.style.background = CAT_COLORS[el.dataset.cat] || '#888';
+});
+// Set today's date as default
+const dateInput = document.querySelector('input[type="date"]');
+if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().split('T')[0];
+</script>
+{% endblock %}
